@@ -1,56 +1,24 @@
+from langchain.tools import tool
 from tavily import TavilyClient
-import time
-import json
-import re
+import os
 
-# Replace this with your actual Tavily API key
-TAVILY_API_KEY = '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'
+tavily_client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
 
-client = TavilyClient(api_key=TAVILY_API_KEY)
+@tool
+def tavily_search_and_extract(query: str) -> list:
+    """
+    Searches for financial articles and extracts raw content using Tavily.
+    Returns a list of {url, raw_content} dicts.
+    """
+    response = tavily_client.search(query=query, max_results=5)
+    urls = [r["url"] for r in response.get("results", [])]
 
-def is_article(url: str) -> bool:
-    # Basic pattern matching, not used in this version
-    return bool(re.search(r'/\d{4}/\d{2}/\d{2}/', url))
-
-# No filtering for now
-def get_latest_financial_urls(query: str = "latest financial news", num_results: int = 5) -> list:
-    response = client.search(query=query, search_depth="advanced", include_answer=True, max_results=num_results)
-    return [r['url'] for r in response.get("results", [])]
-
-def extract_full_article(url: str) -> dict:
-    try:
-        print(f"[INFO] Extracting → {url}")
-        response = client.extract(urls=url, include_images=True, include_html=False)
-        results = response.get("results", [])
-
-        if not results:
-            print(f"[WARN] Tavily returned no data for: {url}")
-            return None
-
-        result = results[0]
-        return {
-            "url": url,
-            "raw_content": result.get("raw_content", "No raw content available."),
-            "images": result.get("images", []),
-        }
-
-    except Exception as e:
-        print(f"[ERROR] Failed to extract {url}: {e}")
-        return None
-
-def extract_financial_news_articles():
-    urls = get_latest_financial_urls()
-    print(f"[INFO] Found {len(urls)} URLs")
-
-    extracted_articles = []
+    extracted = []
     for url in urls:
-        data = extract_full_article(url)
+        data = tavily_client.extract(urls=url, include_images=False).get("results", [])
         if data:
-            extracted_articles.append(data)
-        time.sleep(1)
-
-    return extracted_articles
-
-if __name__ == "__main__":
-    articles = extract_financial_news_articles()
-    print(json.dumps(articles, indent=2, ensure_ascii=False))
+            extracted.append({
+                "url": url,
+                "raw_content": data[0].get("raw_content", "")
+            })
+    return extracted

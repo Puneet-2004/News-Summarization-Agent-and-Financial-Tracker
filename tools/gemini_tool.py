@@ -1,76 +1,37 @@
-from tavily_news_extractor import extract_financial_news_articles
+from langchain.tools import tool
 from google import genai
-from google.genai.types import GenerateContentConfig, ThinkingConfig
 import json
+import re
 import os
 
-# Initialize Gemini client
-gemini_key = "AIzaSyA_RvQA3OyvwyW7UFTSHts9QR2YKgAkZJo"
-client = genai.Client(api_key=gemini_key)
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
-import re
-
-def summarize_article(article_text: str, model="gemini-2.5-flash") -> dict:
+@tool
+def gemini_summarize_article(article_text: str) -> dict:
+    """
+    Summarizes a financial article into a short title and description.
+    Returns a dict with keys: title, description
+    """
     prompt = f"""
-You are an AI assistant summarizing financial news.
-Given the article content, return a JSON object with the following keys:
-
-- "title": a short, attention-grabbing title for the article (max 12 words)
-- "description": a concise summary of the article in 1 sentence (max 25 words)
-
-Respond only with the JSON object, like:
-{{
-  "title": "...",
-  "description": "..."
-}}
+Return a JSON object with:
+- title: short (max 12 words)
+- description: summary (1 sentence, max 25 words)
 
 Article:
 {article_text}
 """
+
     response = client.models.generate_content(
-        model=model,
-        contents=[{"parts": [{"text": prompt}]}],
-        config=GenerateContentConfig(
-            thinking_config=ThinkingConfig(thinking_budget=256)
-        )
+        model="gemini-2.5-flash",
+        contents=[{"parts": [{"text": prompt}]}]
     )
 
-    raw_output = response.text.strip()
-
-    # 🔥 Strip ```json or ``` and any whitespace around
-    cleaned = re.sub(r"^```json|```$", "", raw_output.strip(), flags=re.MULTILINE).strip()
+    raw = response.text.strip()
+    cleaned = re.sub(r"^```json|```$", "", raw, flags=re.MULTILINE).strip()
 
     try:
         parsed = json.loads(cleaned)
     except json.JSONDecodeError:
-        print("[ERROR] Could not parse cleaned Gemini response. Fallback to raw.")
-        parsed = {
-            "title": "Untitled",
-            "description": raw_output
-        }
+        parsed = {"title": "Untitled", "description": raw}
 
     return parsed
-
-
-def summarize_all_articles():
-    articles = extract_financial_news_articles()
-    summaries = []
-
-    for art in articles:
-        raw = art.get("raw_content", "")
-        if not raw:
-            continue
-
-        parsed_summary = summarize_article(raw)
-
-        summaries.append({
-            "title": parsed_summary.get("title", "Untitled"),
-            "description": parsed_summary.get("description", "No summary available."),
-            "url": art.get("url", "")
-        })
-
-    return summaries
-
-if __name__ == "__main__":
-    result = summarize_all_articles()
-    print(json.dumps(result, indent=2, ensure_ascii=False))
