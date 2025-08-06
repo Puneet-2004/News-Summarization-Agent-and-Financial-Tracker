@@ -9,14 +9,13 @@ TAVILY_API_KEY = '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'
 client = TavilyClient(api_key=TAVILY_API_KEY)
 
 def is_article(url: str) -> bool:
-    # Very basic filter for article-like URLs with a date pattern
+    # Basic pattern matching, not used in this version
     return bool(re.search(r'/\d{4}/\d{2}/\d{2}/', url))
 
-# TEMP: disable filtering
+# No filtering for now
 def get_latest_financial_urls(query: str = "latest financial news", num_results: int = 5) -> list:
     response = client.search(query=query, search_depth="advanced", include_answer=True, max_results=num_results)
     return [r['url'] for r in response.get("results", [])]
-
 
 def extract_full_article(url: str) -> dict:
     try:
@@ -41,22 +40,17 @@ def extract_full_article(url: str) -> dict:
 
 def extract_financial_news_articles():
     urls = get_latest_financial_urls()
-    print(f"[INFO] Found {len(urls)} article-like URLs")
+    print(f"[INFO] Found {len(urls)} URLs")
 
     extracted_articles = []
     for url in urls:
         data = extract_full_article(url)
         if data:
             extracted_articles.append(data)
-        time.sleep(1)  # polite delay to avoid throttling
+        time.sleep(1)
 
     return extracted_articles
 
-def save_articles_to_json(articles: list, file_path="financial_articles.json"):
-    with open(file_path, "w", encoding="utf-8") as f:
-        json.dump(articles, f, indent=2, ensure_ascii=False)
-    print(f"[SUCCESS] Saved {len(articles)} articles to {file_path}")
-
 if __name__ == "__main__":
     articles = extract_financial_news_articles()
-    save_articles_to_json(articles)
+    print(json.dumps(articles, indent=2, ensure_ascii=False))
